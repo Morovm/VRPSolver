@@ -6,5 +6,22 @@ __v0_jsx-dev-runtime.ts
 # Common ignores
 node_modules/
 .next/
-.env*.local
 .DS_Store
+tsconfig.tsbuildinfo
+
+# Environment files — never commit secrets (.env.example files stay tracked)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Python
+__pycache__/
+*.pyc
+
+# Python virtualenvs — never commit an interpreter or site-packages
+venv/
+.venv/
+.venv-1/
