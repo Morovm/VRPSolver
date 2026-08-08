@@ -1,6 +1,7 @@
 """
 Database configuration and connection setup.
 Uses SQLAlchemy with PostgreSQL and async support.
+Schema is managed exclusively via Alembic migrations (alembic upgrade head).
 """
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
@@ -42,14 +43,6 @@ async def get_db() -> AsyncSession:
             yield session
         finally:
             await session.close()
-
-
-async def init_db():
-    """Initialize database tables (run migrations in production)."""
-    async with engine.begin() as conn:
-        # Note: In production, use Alembic migrations instead
-        await conn.run_sync(Base.metadata.create_all)
-        logger.info("Database initialized")
 
 
 async def close_db():

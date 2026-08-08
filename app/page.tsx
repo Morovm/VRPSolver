@@ -5,6 +5,7 @@ import { ModernLayout } from '@/components/layout/modern-layout'
 import { Card } from '@/components/ui/card'
 import { Package, Truck, MapPin, AlertCircle, Loader2 } from 'lucide-react'
 import { dashboardApi, DashboardSummary } from '@/lib/api-client'
+import { formatPersianDateFull } from '@/lib/date-utils'
 
 interface StatsData {
   pendingOrders: number
@@ -176,6 +177,8 @@ export default function Page() {
                           {activity.message}
                         </p>
                         <p className="text-xs text-muted-foreground mt-1">
+                          {formatPersianDateFull(new Date(activity.timestamp))}
+                          {' — '}
                           {new Date(activity.timestamp).toLocaleTimeString('fa-IR')}
                         </p>
                       </div>

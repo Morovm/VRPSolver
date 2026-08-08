@@ -61,7 +61,7 @@ export default function VehiclesPage() {
                 name={vehicle.name}
                 maxWeightKg={vehicle.max_weight_kg}
                 maxVolumeM3={vehicle.max_volume_m3}
-                isActive={vehicle.is_active}
+                isActive={vehicle.is_active ?? true}
                 costPerKm={vehicle.cost_per_km}
               />
             ))}

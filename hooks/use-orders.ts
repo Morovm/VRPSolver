@@ -4,10 +4,7 @@ import { ordersApi, Order } from '@/lib/api-client'
 export function useOrders(status?: string) {
   const { data, error, isLoading, mutate } = useSWR<Order[]>(
     ['orders', status],
-    async () => {
-      const response = await ordersApi.listOrders(status)
-      return response.items || response
-    },
+    async () => ordersApi.listOrders(status),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: true,

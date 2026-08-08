@@ -8,6 +8,7 @@ import {
   Package,
   Truck,
   Route,
+  Map,
   FileText,
   Settings,
   ChevronDown,
@@ -35,6 +36,11 @@ const navigation = [
     name: 'بهینه‌سازی مسیرها',
     href: '/optimization',
     icon: Route,
+  },
+  {
+    name: 'مسیرها',
+    href: '/routes',
+    icon: Map,
   },
   {
     name: 'گزارش‌ها',

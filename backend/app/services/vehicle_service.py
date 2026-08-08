@@ -7,8 +7,12 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
-from app.models import Vehicle
+from app.models import Vehicle, Route
 from app.schemas import VehicleCreate, VehicleUpdate
+
+
+class VehicleInUseError(Exception):
+    """Raised when deleting a vehicle that has routes referencing it."""
 
 
 class VehicleService:
@@ -24,8 +28,8 @@ class VehicleService:
             max_weight_kg=vehicle_data.max_weight_kg,
             max_volume_m3=vehicle_data.max_volume_m3,
             cost_per_km=vehicle_data.cost_per_km,
+            has_traffic_permit=vehicle_data.has_traffic_permit,
             is_active=vehicle_data.is_active,
-            depot_id=vehicle_data.depot_id,
         )
         self.db.add(db_vehicle)
         await self.db.commit()
@@ -116,11 +120,23 @@ class VehicleService:
         return vehicle
     
     async def delete_vehicle(self, vehicle_id: UUID) -> bool:
-        """Delete vehicle."""
+        """Delete vehicle.
+
+        Raises VehicleInUseError if any route references the vehicle
+        (routes.vehicle_id FK is RESTRICT — route history is never deleted
+        implicitly; deactivate the vehicle instead).
+        """
         vehicle = await self.get_vehicle(vehicle_id)
         if not vehicle:
             return False
-        
+
+        route_query = select(Route.id).where(Route.vehicle_id == vehicle_id).limit(1)
+        result = await self.db.execute(route_query)
+        if result.scalar_one_or_none() is not None:
+            raise VehicleInUseError(
+                "Vehicle has existing routes; deactivate it instead of deleting."
+            )
+
         await self.db.delete(vehicle)
         await self.db.commit()
         return True

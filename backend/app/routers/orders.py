@@ -6,6 +6,7 @@ Defines HTTP endpoints for order operations.
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
+from datetime import date
 
 from app.core.database import get_db
 from app.models import OrderStatus
@@ -32,6 +33,7 @@ async def create_order(
 @router.get("/", response_model=OrderListResponse)
 async def list_orders(
     status: OrderStatus | None = Query(None, description="Filter by status"),
+    delivery_date: date | None = Query(None, description="Filter by delivery date"),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
@@ -40,6 +42,7 @@ async def list_orders(
     service = OrderService(db)
     orders, total = await service.list_orders(
         status=status,
+        delivery_date=delivery_date,
         skip=skip,
         limit=limit,
     )

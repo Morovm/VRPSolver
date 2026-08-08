@@ -48,15 +48,16 @@ export const ordersApi = {
     return response.json()
   },
 
-  async listOrders(status?: string, skip?: number, limit?: number) {
+  async listOrders(status?: string, skip?: number, limit?: number): Promise<Order[]> {
     const params = new URLSearchParams()
     if (status) params.append('status', status)
     if (skip !== undefined) params.append('skip', skip.toString())
     if (limit !== undefined) params.append('limit', limit.toString())
-    
+
     const response = await fetch(`${API_URL}/orders?${params}`)
     if (!response.ok) throw new Error(`Failed to fetch orders: ${response.statusText}`)
-    return response.json()
+    const data = await response.json()
+    return data.items || data
   },
 
   async getOrder(orderId: string): Promise<Order> {
@@ -92,8 +93,8 @@ export interface VehicleInput {
   max_weight_kg: number
   max_volume_m3: number
   cost_per_km: number
+  has_traffic_permit?: boolean
   is_active?: boolean
-  depot_id: string
 }
 
 export interface Vehicle extends VehicleInput {
@@ -174,10 +175,12 @@ export interface OptimizeResult {
   optimization_run_id: string
   success: boolean
   routes: OptimizeRoute[]
+  unassigned_order_ids: string[]
   total_distance_km: number
   total_estimated_cost: number
   execution_time_ms: number
   message?: string
+  warnings?: string[]
 }
 
 export const optimizationApi = {
@@ -195,7 +198,73 @@ export const optimizationApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     })
-    if (!response.ok) throw new Error(`Failed to run optimization: ${response.statusText}`)
+    if (!response.ok) {
+      // Surface the backend's `detail` message (e.g. 409 duplicate-run rule) to the UI
+      let detail = response.statusText
+      try {
+        const body = await response.json()
+        if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+      } catch {}
+      throw new Error(detail)
+    }
+    return response.json()
+  },
+}
+
+// ============================
+// SAVED ROUTES API
+// ============================
+
+export interface RouteStopOrder {
+  id: string
+  customer_name: string
+  customer_phone?: string
+  delivery_address: string
+  delivery_latitude: number
+  delivery_longitude: number
+  delivery_time_window_start: string
+  delivery_time_window_end: string
+  status: string
+}
+
+export interface RouteStop {
+  sequence_number: number
+  distance_to_next_km?: number
+  order: RouteStopOrder
+}
+
+export interface RouteDetail {
+  id: string
+  vehicle: { id: string; name: string; has_traffic_permit: boolean }
+  status: string
+  optimization_run_id?: string
+  total_distance_km?: number
+  total_weight_kg: number
+  total_volume_m3: number
+  estimated_cost?: number
+  created_at: string
+  stops: RouteStop[]
+}
+
+export interface RoutesForDate {
+  delivery_date: string
+  optimization_run_id?: string
+  routes: RouteDetail[]
+  unassigned_orders: RouteStopOrder[]
+  total_distance_km: number
+  total_estimated_cost: number
+}
+
+export const routesApi = {
+  async listByDate(deliveryDate: string): Promise<RoutesForDate> {
+    const response = await fetch(`${API_URL}/routes/?delivery_date=${deliveryDate}`)
+    if (!response.ok) throw new Error(`Failed to fetch routes: ${response.statusText}`)
+    return response.json()
+  },
+
+  async getRoute(routeId: string): Promise<RouteDetail> {
+    const response = await fetch(`${API_URL}/routes/${routeId}`)
+    if (!response.ok) throw new Error(`Failed to fetch route: ${response.statusText}`)
     return response.json()
   },
 }

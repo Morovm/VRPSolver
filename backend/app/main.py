@@ -8,27 +8,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from app.core.config import settings
-from app.core.database import init_db, close_db
-from app.routers import orders, vehicles, optimization, dashboard
+from app.core.database import close_db
+from app.routers import orders, vehicles, optimization, dashboard, routes
 
-# Lifespan context manager
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage app startup and shutdown."""
-    # Startup
     print("Starting application...")
-    await init_db()
-    print("Database initialized")
-    
+    print("Database schema: run `alembic upgrade head` before starting in a fresh environment.")
+
     yield
-    
-    # Shutdown
+
     print("Shutting down application...")
     await close_db()
     print("Database closed")
 
 
-# Create FastAPI app
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
@@ -36,7 +32,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.FRONTEND_URL, "http://localhost:3000", "http://localhost:8000"],
@@ -45,15 +40,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-# Include routers
 app.include_router(orders.router, prefix="/api")
 app.include_router(vehicles.router, prefix="/api")
 app.include_router(optimization.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
+app.include_router(routes.router, prefix="/api")
 
 
-# Health check endpoint
 @app.get("/health")
 async def health_check():
     """Health check endpoint."""

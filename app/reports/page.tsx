@@ -25,7 +25,8 @@ export default function ReportsPage() {
     const fetchReportData = async () => {
       try {
         const response = await fetch('/api/orders')
-        const orders = await response.json()
+        const data = await response.json()
+        const orders = Array.isArray(data) ? data : data.items || []
 
         const delivered = orders.filter((o: any) => o.status === 'delivered').length
         const pending = orders.filter((o: any) => o.status === 'pending').length

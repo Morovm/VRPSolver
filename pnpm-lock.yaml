@@ -165,6 +165,9 @@ importers:
       vaul:
         specifier: ^1.1.2
         version: 1.1.2(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      vazirmatn:
+        specifier: ^33.0.3
+        version: 33.0.3
       zod:
         specifier: ^3.24.1
         version: 3.25.76

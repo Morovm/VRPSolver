@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ChevronLeft, ChevronRight, Eye, Trash2, Loader2 } from "lucide-react";
+import { formatJalaliISO } from "@/components/ui/jalali-date-picker";
 import { ordersApi, Order } from "@/lib/api-client";
 
 const statusLabels = {
@@ -35,7 +36,7 @@ export function OrderTable() {
       try {
         setIsLoading(true);
         const response = await ordersApi.listOrders();
-        setOrders(Array.isArray(response) ? response : response.items || []);
+        setOrders(response);
         setError(null);
       } catch (err) {
         console.error("خطا در دریافت سفارش‌ها:", err);
@@ -114,6 +115,7 @@ export function OrderTable() {
                 <TableHead className="text-right">نام مشتری</TableHead>
                 <TableHead className="text-right">شماره تماس</TableHead>
                 <TableHead className="text-right">مقصد</TableHead>
+                <TableHead className="text-center">تاریخ تحویل</TableHead>
                 <TableHead className="text-center">وزن</TableHead>
                 <TableHead className="text-center">حجم</TableHead>
                 <TableHead className="text-right">بازه تحویل</TableHead>
@@ -152,11 +154,16 @@ export function OrderTable() {
                     <TableCell className="text-foreground text-sm max-w-xs truncate">
                       {order.delivery_address}
                     </TableCell>
+                    <TableCell className="text-center text-foreground text-sm whitespace-nowrap">
+                      {order.delivery_date
+                        ? formatJalaliISO(order.delivery_date)
+                        : "---"}
+                    </TableCell>
                     <TableCell className="text-center text-foreground text-sm">
                       {order.weight_kg} کیلو
                     </TableCell>
                     <TableCell className="text-center text-foreground text-sm">
-                      {order.volume_m3} متر
+                      {order.volume_m3} متر مکعب
                     </TableCell>
                     <TableCell className="text-right text-sm text-foreground">
                       {formatTime(order.delivery_time_window_start)} -{" "}
@@ -179,62 +186,6 @@ export function OrderTable() {
                           size="icon"
                           className="h-8 w-8 text-destructive hover:text-destructive"
                           onClick={() => deleteOrder(order.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
-
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          نمایش {startIndex + 1} تا{" "}
-          {Math.min(startIndex + itemsPerPage, filteredOrders.length)} از{" "}
-          {filteredOrders.length}
-        </p>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-            disabled={currentPage === 1}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-          <span className="flex items-center px-3 text-sm">
-            {currentPage} / {totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() =>
-              setCurrentPage(Math.min(totalPages, currentPage + 1))
-            }
-            disabled={currentPage === totalPages}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-1 justify-center">
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

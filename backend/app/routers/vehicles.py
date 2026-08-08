@@ -8,19 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid import UUID
 
 from app.core.database import get_db
-from app.schemas import VehicleCreate, VehicleUpdate, VehicleResponse, VehicleResponse as ListVehicleResponse
-from app.services.vehicle_service import VehicleService
+from app.schemas import VehicleCreate, VehicleUpdate, VehicleResponse, VehicleListResponse
+from app.services.vehicle_service import VehicleService, VehicleInUseError
 
 router = APIRouter(prefix="/vehicles", tags=["vehicles"])
-
-
-class VehicleListResponse:
-    """Vehicle list response."""
-    def __init__(self, items, total, skip, limit):
-        self.items = items
-        self.total = total
-        self.skip = skip
-        self.limit = limit
 
 
 @router.post("/", response_model=VehicleResponse, status_code=201)
@@ -40,7 +31,7 @@ async def create_vehicle(
     return db_vehicle
 
 
-@router.get("/", response_model=dict)
+@router.get("/", response_model=VehicleListResponse)
 async def list_vehicles(
     is_active: bool | None = Query(None, description="Filter by active status"),
     skip: int = Query(0, ge=0),
@@ -54,12 +45,12 @@ async def list_vehicles(
         skip=skip,
         limit=limit,
     )
-    return {
-        "items": vehicles,
-        "total": total,
-        "skip": skip,
-        "limit": limit,
-    }
+    return VehicleListResponse(
+        items=vehicles,
+        total=total,
+        skip=skip,
+        limit=limit,
+    )
 
 
 @router.get("/{vehicle_id}", response_model=VehicleResponse)
@@ -107,9 +98,12 @@ async def delete_vehicle(
     vehicle_id: UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a vehicle."""
+    """Delete a vehicle. Returns 409 if routes reference it."""
     service = VehicleService(db)
-    success = await service.delete_vehicle(vehicle_id)
+    try:
+        success = await service.delete_vehicle(vehicle_id)
+    except VehicleInUseError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     if not success:
         raise HTTPException(status_code=404, detail="Vehicle not found")
     return None

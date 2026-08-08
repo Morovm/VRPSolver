@@ -6,15 +6,16 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Loader2 } from 'lucide-react'
+import { vehiclesApi } from '@/lib/api-client'
 
 interface VehicleFormData {
-  vehicle_id: string
-  vehicle_type: string
-  capacity_weight: string
-  capacity_volume: string
-  driver_name: string
-  driver_phone: string
+  name: string
+  max_weight_kg: string
+  max_volume_m3: string
+  cost_per_km: string
+  has_traffic_permit: boolean
 }
 
 interface VehicleFormProps {
@@ -26,15 +27,14 @@ export function VehicleForm({ onSuccess }: VehicleFormProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState<VehicleFormData>({
-    vehicle_id: '',
-    vehicle_type: '',
-    capacity_weight: '',
-    capacity_volume: '',
-    driver_name: '',
-    driver_phone: '',
+    name: '',
+    max_weight_kg: '',
+    max_volume_m3: '',
+    cost_per_km: '',
+    has_traffic_permit: false,
   })
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
     setFormData((prev) => ({
       ...prev,
@@ -48,47 +48,30 @@ export function VehicleForm({ onSuccess }: VehicleFormProps) {
     setIsLoading(true)
 
     try {
-      const response = await fetch('/api/vehicles', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          vehicle_id: formData.vehicle_id,
-          vehicle_type: formData.vehicle_type,
-          capacity_weight: parseFloat(formData.capacity_weight),
-          capacity_volume: parseFloat(formData.capacity_volume),
-          driver_name: formData.driver_name,
-          driver_phone: formData.driver_phone,
-          status: 'inactive',
-          current_weight: 0,
-          current_volume: 0,
-        }),
+      await vehiclesApi.createVehicle({
+        name: formData.name,
+        max_weight_kg: parseFloat(formData.max_weight_kg),
+        max_volume_m3: parseFloat(formData.max_volume_m3),
+        cost_per_km: parseFloat(formData.cost_per_km),
+        has_traffic_permit: formData.has_traffic_permit,
+        is_active: true,
       })
 
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'خطا در افزودن وسیله')
-      }
-
-      // Reset form
       setFormData({
-        vehicle_id: '',
-        vehicle_type: '',
-        capacity_weight: '',
-        capacity_volume: '',
-        driver_name: '',
-        driver_phone: '',
+        name: '',
+        max_weight_kg: '',
+        max_volume_m3: '',
+        cost_per_km: '',
+        has_traffic_permit: false,
       })
 
       if (onSuccess) {
         onSuccess()
       }
 
-      // Redirect after success
       router.push('/vehicles')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطای نامشخص')
+      setError(err instanceof Error ? err.message : 'خطا در افزودن وسیله')
     } finally {
       setIsLoading(false)
     }
@@ -112,116 +95,97 @@ export function VehicleForm({ onSuccess }: VehicleFormProps) {
         </h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="vehicle_id" className="text-sm font-medium">
-              شناسه وسیله
+            <Label htmlFor="name" className="text-sm font-medium">
+              نام وسیله
             </Label>
             <Input
-              id="vehicle_id"
-              name="vehicle_id"
-              value={formData.vehicle_id}
+              id="name"
+              name="name"
+              value={formData.name}
               onChange={handleChange}
-              placeholder="V-001"
+              placeholder="مثلاً وانت آبی، موتور ۱"
               required
               className="mt-2"
             />
           </div>
           <div>
-            <Label htmlFor="vehicle_type" className="text-sm font-medium">
-              نوع وسیله
+            <Label htmlFor="cost_per_km" className="text-sm font-medium">
+              هزینه هر کیلومتر (تومان)
             </Label>
             <Input
-              id="vehicle_type"
-              name="vehicle_type"
-              value={formData.vehicle_type}
+              id="cost_per_km"
+              name="cost_per_km"
+              type="number"
+              value={formData.cost_per_km}
               onChange={handleChange}
-              placeholder="وانت، تریلی، سواری..."
+              placeholder="5000"
+              min="0"
+              step="any"
               required
               className="mt-2"
             />
           </div>
           <div>
-            <Label htmlFor="capacity_weight" className="text-sm font-medium">
+            <Label htmlFor="max_weight_kg" className="text-sm font-medium">
               ظرفیت وزن (کیلوگرم)
             </Label>
             <Input
-              id="capacity_weight"
-              name="capacity_weight"
+              id="max_weight_kg"
+              name="max_weight_kg"
               type="number"
-              value={formData.capacity_weight}
+              value={formData.max_weight_kg}
               onChange={handleChange}
               placeholder="1000"
-              step="1"
+              min="0.01"
+              step="any"
               required
               className="mt-2"
             />
           </div>
           <div>
-            <Label htmlFor="capacity_volume" className="text-sm font-medium">
+            <Label htmlFor="max_volume_m3" className="text-sm font-medium">
               ظرفیت حجم (متر مکعب)
             </Label>
             <Input
-              id="capacity_volume"
-              name="capacity_volume"
+              id="max_volume_m3"
+              name="max_volume_m3"
               type="number"
-              value={formData.capacity_volume}
+              value={formData.max_volume_m3}
               onChange={handleChange}
               placeholder="20"
-              step="0.1"
+              min="0.01"
+              step="any"
               required
               className="mt-2"
             />
           </div>
         </div>
-      </Card>
 
-      <Card className="p-6">
-        <h2 className="text-lg font-semibold text-foreground mb-4">
-          اطلاعات راننده
-        </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <Label htmlFor="driver_name" className="text-sm font-medium">
-              نام راننده
-            </Label>
-            <Input
-              id="driver_name"
-              name="driver_name"
-              value={formData.driver_name}
-              onChange={handleChange}
-              placeholder="نام و نام خانوادگی راننده"
-              required
-              className="mt-2"
-            />
-          </div>
-          <div>
-            <Label htmlFor="driver_phone" className="text-sm font-medium">
-              شماره تماس راننده
-            </Label>
-            <Input
-              id="driver_phone"
-              name="driver_phone"
-              type="tel"
-              value={formData.driver_phone}
-              onChange={handleChange}
-              placeholder="09xxxxxxxxx"
-              required
-              className="mt-2"
-            />
-          </div>
+        <div className="mt-4 flex items-center gap-2">
+          <Checkbox
+            id="has_traffic_permit"
+            checked={formData.has_traffic_permit}
+            onCheckedChange={(checked) =>
+              setFormData((prev) => ({ ...prev, has_traffic_permit: checked === true }))
+            }
+          />
+          <Label htmlFor="has_traffic_permit" className="text-sm font-medium cursor-pointer">
+            دارای مجوز طرح ترافیک (امکان تحویل در محدوده طرح ترافیک تهران)
+          </Label>
         </div>
       </Card>
 
       <div className="flex gap-3 justify-end">
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           type="button"
           onClick={handleCancel}
           disabled={isLoading}
         >
           انصراف
         </Button>
-        <Button 
-          type="submit" 
+        <Button
+          type="submit"
           className="bg-primary hover:bg-primary/90"
           disabled={isLoading}
         >

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
@@ -12,12 +10,11 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./schemas/schema.sql:/docker-entrypoint-initdb.d/schema.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vrpadmin"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U vrpadmin -d logistic_vrp"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   adminer:
     image: adminer:latest
@@ -28,6 +25,36 @@ services:
       - postgres
     environment:
       ADMINER_DEFAULT_SERVER: postgres
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: logistic_vrp_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Real Neshan keys and any local overrides come from backend/.env, which is
+    # gitignored. The file is optional so a fresh clone can still boot.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Overrides whatever .env says: inside the compose network the database
+      # is reachable as `postgres`, not `localhost`.
+      DATABASE_URL: postgresql://vrpadmin:vrp_password@postgres:5432/logistic_vrp
+      DEPOT_LAT: ${DEPOT_LAT:-35.6892}
+      DEPOT_LON: ${DEPOT_LON:-51.3890}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      ENVIRONMENT: development
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
 volumes:
   postgres_data:

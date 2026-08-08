@@ -3,14 +3,21 @@ Optimization API router.
 Defines HTTP endpoints for route optimization.
 """
 
+from datetime import date
+from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import date
-from typing import Optional, List
 
 from app.core.database import get_db
-from app.schemas import OptimizeRequest, OptimizeResponse
-from app.services.optimization_service import OptimizationService
+from app.schemas import OptimizeResponse
+from app.services.neshan_client import NeshanAPIError
+from app.services.optimization_service import (
+    OptimizationConflictError,
+    OptimizationInputError,
+    OptimizationService,
+    SolverUnavailableError,
+)
 
 router = APIRouter(prefix="/optimize", tags=["optimization"])
 
@@ -23,67 +30,52 @@ async def optimize_routes(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Run route optimization using CVRPTW/TSP algorithm.
-    
-    Query parameters:
-    - delivery_date: Required. The date for which to optimize (ISO format: YYYY-MM-DD)
-    - order_ids: Optional. List of specific order IDs to optimize
-    - vehicle_ids: Optional. List of specific vehicle IDs to use
-    
-    Behavior:
-    - Only optimizes pending orders for the specified delivery_date
-    - Only uses active vehicles
-    - If single vehicle: solves as TSP with Time Windows
-    - If multiple vehicles: solves as CVRPTW
-    - Returns vehicle-to-orders mapping with sequence
-    - Updates order statuses to 'assigned'
+    Run route optimization (OR-Tools CVRPTW + Neshan distance matrix/TSP).
+
+    - Only one optimization per delivery date is allowed (409 on repeat).
+    - Only pending orders for the date and active vehicles are used.
+    - Vehicles without a traffic permit are never assigned orders inside
+      Tehran's traffic-restricted zone.
     """
     service = OptimizationService(db)
-    
+
     try:
-        # Convert string IDs to proper format if provided
-        order_ids_list = [oid for oid in (order_ids or [])]
-        vehicle_ids_list = [vid for vid in (vehicle_ids or [])]
-        
         result = await service.optimize_for_date(
             delivery_date=delivery_date,
-            order_ids=order_ids_list if order_ids_list else None,
-            vehicle_ids=vehicle_ids_list if vehicle_ids_list else None,
+            order_ids=order_ids or None,
+            vehicle_ids=vehicle_ids or None,
         )
-        
-        if not result.success:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Optimization failed: {result.error_message}"
-            )
-        
-        # Convert to response format
-        routes_response = [
-            {
-                "vehicle_id": route.vehicle_id,
-                "orders": route.orders,
-                "total_distance_km": route.total_distance_km,
-                "total_weight_kg": route.total_weight_kg,
-                "total_volume_m3": route.total_volume_m3,
-                "estimated_cost": route.estimated_cost,
-            }
-            for route in result.routes
-        ]
-        
-        return OptimizeResponse(
-            optimization_run_id=result.optimization_run_id if hasattr(result, 'optimization_run_id') else "",
-            success=result.success,
-            routes=routes_response,
-            total_distance_km=result.total_distance_km,
-            total_estimated_cost=result.total_cost,
-            execution_time_ms=result.execution_time_ms,
-            message="Optimization completed successfully" if result.success else result.error_message,
-        )
-    
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Internal optimization error: {str(e)}"
-        )
+    except OptimizationConflictError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except OptimizationInputError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except NeshanAPIError as e:
+        raise HTTPException(status_code=502, detail=f"Neshan API error: {e}")
+    except SolverUnavailableError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=422, detail=f"Optimization infeasible: {e}")
+
+    routes_response = [
+        {
+            "vehicle_id": route.vehicle_id,
+            "orders": route.orders,
+            "total_distance_km": route.total_distance_km,
+            "total_weight_kg": route.total_weight_kg,
+            "total_volume_m3": route.total_volume_m3,
+            "estimated_cost": route.estimated_cost,
+        }
+        for route in result.routes
+    ]
+
+    return OptimizeResponse(
+        optimization_run_id=result.optimization_run_id,
+        success=result.success,
+        routes=routes_response,
+        unassigned_order_ids=result.unassigned_order_ids,
+        total_distance_km=result.total_distance_km,
+        total_estimated_cost=result.total_cost,
+        execution_time_ms=result.execution_time_ms,
+        message=result.message,
+        warnings=result.warnings,
+    )

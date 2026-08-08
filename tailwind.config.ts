@@ -10,6 +10,14 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        // `font-sans` is applied on <body>, so Vazirmatn becomes the default
+        // for the whole app. The variable is defined by next/font in layout.tsx.
+        // The variable already expands to the font plus its fallback chain
+        // (next/font builds that from the `fallback` option), so no extra
+        // families are appended here.
+        sans: ['var(--font-vazirmatn)'],
+      },
       colors: {
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',

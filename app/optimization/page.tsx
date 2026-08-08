@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, Copy, Share2, MapPin } from 'lucide-react'
-import { optimizationApi, ordersApi, OptimizeResult } from '@/lib/api-client'
+import { JalaliDatePicker } from '@/components/ui/jalali-date-picker'
+import { RouteMap, routeColor } from '@/components/map/route-map'
+import { optimizationApi, ordersApi, vehiclesApi, OptimizeResult } from '@/lib/api-client'
 import { getTomorrowGregorian } from '@/lib/date-utils'
-import { generateNeshanMapsRoute, copyToClipboard } from '@/lib/geolink-utils'
+import { generateGoogleMapsDirections, copyToClipboard } from '@/lib/geolink-utils'
 
 export default function OptimizationPage() {
   const [selectedDate, setSelectedDate] = useState<string>(getTomorrowGregorian())
@@ -18,6 +20,20 @@ export default function OptimizationPage() {
   const [pendingOrders, setPendingOrders] = useState<any[]>([])
   const [optimizationResult, setOptimizationResult] = useState<OptimizeResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Optimize returns vehicle_id only; names make the map legend and the route
+  // cards readable. A failure here must not block optimizing.
+  const [vehicleNames, setVehicleNames] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    vehiclesApi
+      .listVehicles()
+      .then((vehicles: any[]) =>
+        setVehicleNames(
+          Object.fromEntries(vehicles.map((v) => [v.id, v.name])),
+        ),
+      )
+      .catch(() => setVehicleNames({}))
+  }, [])
 
   const fetchPendingOrders = async (date: string) => {
     try {
@@ -65,7 +81,9 @@ export default function OptimizationPage() {
       longitude: order.delivery_longitude,
       name: order.customer_name,
     }))
-    const geolink = generateNeshanMapsRoute(points)
+    // Google Maps, not Neshan: Neshan has no multi-stop URL scheme. Built
+    // client-side — no API key and no billed call.
+    const geolink = generateGoogleMapsDirections(points)
     const success = await copyToClipboard(geolink)
     if (success) {
       alert('لینک کپی شد!')
@@ -97,14 +115,14 @@ export default function OptimizationPage() {
               <Label htmlFor="delivery-date" className="text-sm font-medium">
                 انتخاب تاریخ تحویل
               </Label>
-              <Input
-                id="delivery-date"
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="mt-2"
-                min={getTomorrowGregorian()}
-              />
+              <div className="mt-2 max-w-xs">
+                <JalaliDatePicker
+                  id="delivery-date"
+                  value={selectedDate}
+                  onChange={setSelectedDate}
+                  min={getTomorrowGregorian()}
+                />
+              </div>
             </div>
 
             <Button
@@ -159,7 +177,49 @@ export default function OptimizationPage() {
             <h2 className="text-lg font-semibold text-foreground mb-4">
               نتایج بهینه‌سازی
             </h2>
-            
+
+            {optimizationResult.warnings && optimizationResult.warnings.length > 0 && (
+              <div className="mb-4 p-3 rounded-lg bg-warning/10 border border-warning/30 space-y-1">
+                {optimizationResult.warnings.map((w, i) => (
+                  <p key={i} className="text-sm text-warning-foreground">{w}</p>
+                ))}
+              </div>
+            )}
+
+            {optimizationResult.unassigned_order_ids && optimizationResult.unassigned_order_ids.length > 0 && (
+              <div className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/30">
+                <p className="text-sm text-destructive">
+                  {optimizationResult.unassigned_order_ids.length} سفارش تخصیص داده نشد (محدودیت ظرفیت، بازه زمانی یا طرح ترافیک)
+                </p>
+              </div>
+            )}
+
+
+            <div className="mb-6 -mx-6">
+              <RouteMap
+                routes={optimizationResult.routes.map((route, idx) => ({
+                  id: `${route.vehicle_id}-${idx}`,
+                  vehicleName:
+                    vehicleNames[route.vehicle_id] ?? `مسیر ${idx + 1}`,
+                  stops: route.orders.map((order, orderIdx) => ({
+                    latitude: order.delivery_latitude,
+                    longitude: order.delivery_longitude,
+                    label: order.customer_name,
+                    sequence: orderIdx + 1,
+                  })),
+                }))}
+                unassigned={(optimizationResult.unassigned_order_ids ?? [])
+                  .map((id) => pendingOrders.find((o: any) => o.id === id))
+                  .filter(Boolean)
+                  .map((order: any) => ({
+                    id: order.id,
+                    latitude: order.delivery_latitude,
+                    longitude: order.delivery_longitude,
+                    label: order.customer_name,
+                  }))}
+              />
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
               <div className="p-4 rounded-lg bg-primary/10">
                 <p className="text-sm text-muted-foreground">کل مسافت</p>
@@ -181,8 +241,16 @@ export default function OptimizationPage() {
                 <div key={idx} className="p-4 border border-border rounded-lg">
                   <div className="flex items-start justify-between mb-3">
                     <div>
-                      <h3 className="font-semibold text-foreground">مسیر {idx + 1}</h3>
-                      <p className="text-sm text-muted-foreground">وسیله: {route.vehicle_id}</p>
+                      <h3 className="font-semibold text-foreground flex items-center gap-2">
+                        <span
+                          className="inline-block h-3 w-3 rounded-full"
+                          style={{ background: routeColor(idx) }}
+                        />
+                        مسیر {idx + 1}
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        وسیله: {vehicleNames[route.vehicle_id] ?? route.vehicle_id}
+                      </p>
                     </div>
                     <Button
                       variant="outline"

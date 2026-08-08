@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, MapPin } from "lucide-react";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { ordersApi } from "@/lib/api-client";
 import { getTomorrowGregorian } from "@/lib/date-utils";
 import "@neshan-maps-platform/mapbox-gl/dist/NeshanMapboxGl.css";
@@ -228,15 +229,16 @@ export function OrderForm({ onSuccess }: OrderFormProps) {
               <Label htmlFor="delivery_date" className="text-sm font-medium">
                 تاریخ تحویل
               </Label>
-              <Input
-                id="delivery_date"
-                name="delivery_date"
-                type="date"
-                value={formData.delivery_date}
-                onChange={handleChange}
-                required
-                className="mt-2"
-              />
+              <div className="mt-2">
+                <JalaliDatePicker
+                  id="delivery_date"
+                  value={formData.delivery_date}
+                  onChange={(iso) =>
+                    setFormData((prev) => ({ ...prev, delivery_date: iso }))
+                  }
+                  min={tomorrowDate}
+                />
+              </div>
             </div>
             <div></div>
           </div>
@@ -349,7 +351,7 @@ export function OrderForm({ onSuccess }: OrderFormProps) {
         >
           <NeshanMapDynamic
             options={{
-              mapKey: process.env.NEXT_PUBLIC_NESHAN_MAPS_API_KEY || "web.7150741e977b4724a48a054cbf299983",
+              mapKey: process.env.NEXT_PUBLIC_NESHAN_MAPS_API_KEY || "",
               mapType: "neshanVector" as any,
               center: [51.389, 35.6892],
               zoom: 12,

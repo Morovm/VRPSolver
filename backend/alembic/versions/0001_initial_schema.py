@@ -1,7 +1,7 @@
 """Initial schema for logistic VRP backend.
 
 Revision ID: 0001_initial_schema
-Revises: 
+Revises:
 Create Date: 2026-02-27
 """
 
@@ -20,32 +20,10 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Enums
-    order_status_enum = postgresql.ENUM(
-        "pending", "assigned", "delivered", "cancelled",
-        name="orderstatus",
-    )
-    route_status_enum = postgresql.ENUM(
-        "planned", "in_progress", "completed", "cancelled",
-        name="routestatus",
-    )
-    order_status_enum.create(op.get_bind(), checkfirst=True)
-    route_status_enum.create(op.get_bind(), checkfirst=True)
+    # Statuses are stored as VARCHAR + CHECK (native_enum=False), matching the
+    # ORM models. No native Postgres enum types are created.
 
-    # depots
-    op.create_table(
-        "depots",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("name", sa.String(length=255), nullable=False, unique=True),
-        sa.Column("latitude", sa.Float(), nullable=False),
-        sa.Column("longitude", sa.Float(), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("TRUE")),
-        sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
-    )
-    op.create_index("idx_depots_is_active", "depots", ["is_active"])
-
-    # vehicles
+    # vehicles (single depot from env: DEPOT_LAT / DEPOT_LON in config)
     op.create_table(
         "vehicles",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -53,15 +31,14 @@ def upgrade() -> None:
         sa.Column("max_weight_kg", sa.Numeric(10, 2), nullable=False),
         sa.Column("max_volume_m3", sa.Numeric(10, 2), nullable=False),
         sa.Column("cost_per_km", sa.Numeric(10, 4), nullable=False),
+        sa.Column("has_traffic_permit", sa.Boolean(), nullable=False, server_default=sa.text("FALSE")),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("TRUE")),
-        sa.Column("depot_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("depots.id"), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.text("FALSE")),
         sa.Column("deleted_at", sa.DateTime(), nullable=True),
     )
     op.create_index("idx_vehicles_is_active", "vehicles", ["is_active"])
-    op.create_index("idx_vehicles_depot_id", "vehicles", ["depot_id"])
     op.create_index("idx_vehicles_is_deleted", "vehicles", ["is_deleted"])
 
     # orders
@@ -78,12 +55,23 @@ def upgrade() -> None:
         sa.Column("volume_m3", sa.Numeric(10, 2), nullable=False),
         sa.Column("delivery_time_window_start", sa.Time(), nullable=False),
         sa.Column("delivery_time_window_end", sa.Time(), nullable=False),
-        sa.Column("status", sa.Enum(name="orderstatus", native_enum=False), nullable=False, server_default="pending"),
+        sa.Column(
+            "status",
+            sa.Enum("pending", "assigned", "delivered", "cancelled", name="orderstatus", native_enum=False),
+            nullable=False,
+            server_default="pending",
+        ),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("delivered_at", sa.DateTime(), nullable=True),
         sa.Column("is_deleted", sa.Boolean(), nullable=False, server_default=sa.text("FALSE")),
         sa.Column("deleted_at", sa.DateTime(), nullable=True),
+        sa.Column(
+            "optimization_run_id",
+            sa.String(length=36),
+            nullable=True,
+            comment="First optimization run that included this order for its delivery_date",
+        ),
     )
     op.create_index("idx_orders_status", "orders", ["status"])
     op.create_index("idx_orders_delivery_date", "orders", ["delivery_date"])
@@ -97,19 +85,22 @@ def upgrade() -> None:
         "routes",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column("vehicle_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("vehicles.id"), nullable=False),
-        sa.Column("depot_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("depots.id"), nullable=False),
         sa.Column("total_distance_km", sa.Numeric(12, 2), nullable=True),
         sa.Column("total_weight_kg", sa.Numeric(10, 2), nullable=False, server_default="0"),
         sa.Column("total_volume_m3", sa.Numeric(10, 2), nullable=False, server_default="0"),
         sa.Column("estimated_cost", sa.Numeric(12, 4), nullable=True),
-        sa.Column("status", sa.Enum(name="routestatus", native_enum=False), nullable=False, server_default="planned"),
+        sa.Column(
+            "status",
+            sa.Enum("planned", "in_progress", "completed", "cancelled", name="routestatus", native_enum=False),
+            nullable=False,
+            server_default="planned",
+        ),
         sa.Column("optimization_run_id", sa.String(length=36), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("completed_at", sa.DateTime(), nullable=True),
     )
     op.create_index("idx_routes_vehicle_id", "routes", ["vehicle_id"])
-    op.create_index("idx_routes_depot_id", "routes", ["depot_id"])
     op.create_index("idx_routes_status", "routes", ["status"])
     op.create_index("idx_routes_created_at", "routes", ["created_at"])
     op.create_index("idx_routes_optimization_run_id", "routes", ["optimization_run_id"])
@@ -123,6 +114,7 @@ def upgrade() -> None:
         sa.Column("sequence_number", sa.Integer(), nullable=False),
         sa.Column("distance_to_next_km", sa.Numeric(12, 2), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("route_id", "order_id", name="uq_route_assignments_route_order"),
     )
     op.create_index("idx_route_assignments_route_id", "route_assignments", ["route_id"])
     op.create_index("idx_route_assignments_order_id", "route_assignments", ["order_id"])
@@ -172,7 +164,6 @@ def downgrade() -> None:
     op.drop_index("idx_routes_optimization_run_id", table_name="routes")
     op.drop_index("idx_routes_created_at", table_name="routes")
     op.drop_index("idx_routes_status", table_name="routes")
-    op.drop_index("idx_routes_depot_id", table_name="routes")
     op.drop_index("idx_routes_vehicle_id", table_name="routes")
     op.drop_table("routes")
 
@@ -185,22 +176,5 @@ def downgrade() -> None:
     op.drop_table("orders")
 
     op.drop_index("idx_vehicles_is_deleted", table_name="vehicles")
-    op.drop_index("idx_vehicles_depot_id", table_name="vehicles")
     op.drop_index("idx_vehicles_is_active", table_name="vehicles")
     op.drop_table("vehicles")
-
-    op.drop_index("idx_depots_is_active", table_name="depots")
-    op.drop_table("depots")
-
-    # Drop enums
-    order_status_enum = postgresql.ENUM(
-        "pending", "assigned", "delivered", "cancelled",
-        name="orderstatus",
-    )
-    route_status_enum = postgresql.ENUM(
-        "planned", "in_progress", "completed", "cancelled",
-        name="routestatus",
-    )
-    route_status_enum.drop(op.get_bind(), checkfirst=True)
-    order_status_enum.drop(op.get_bind(), checkfirst=True)
-

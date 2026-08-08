@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const response = await fetch(`${API_URL}/vehicles/${params.id}`, {
+    const { id } = await params;
+    const response = await fetch(`${API_URL}/vehicles/${id}`, {
       headers: {
         "Content-Type": "application/json",
       },
@@ -22,11 +23,12 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params;
     const body = await request.json();
 
-    const response = await fetch(`${API_URL}/vehicles/${params.id}`, {
+    const response = await fetch(`${API_URL}/vehicles/${id}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -46,9 +48,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const response = await fetch(`${API_URL}/vehicles/${params.id}`, {
+    const { id } = await params;
+    const response = await fetch(`${API_URL}/vehicles/${id}`, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
